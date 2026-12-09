@@ -70,6 +70,6 @@ node scripts/verify-package.mjs
 node scripts/verify-package.mjs --release
 ```
 
-最后一条在离线 tarball 安装、导入、Host 路由及真实 SDK 能力检查通过后，将已验证资产与 SHA-256 留在 `dist/`，拒绝覆盖旧版本资产。测试不使用真实会话，安装检查仅在独立临时目录；发布/提交/推送由 lead 统一负责。
+最后一条在离线 tarball 安装、导入、Host 路由及真实 SDK 能力检查通过后，将已验证资产与 SHA-256 留在 `dist/`，拒绝覆盖旧版本资产。Host 路由检查使用真实 Cordis 宿主挂载，会校验 `apply()` 的返回值是否为合法 effect，而不是只调用函数的假 ctx。测试不使用真实会话，安装检查仅在独立临时目录；发布/提交/推送由 lead 统一负责。
 
 更多协议与跨项目测试 API 见 [协议](docs/PROTOCOL.md)，发布及验收边界见 [发布说明](docs/RELEASE.md)。

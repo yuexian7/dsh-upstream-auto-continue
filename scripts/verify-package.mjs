@@ -50,25 +50,37 @@ if (clientDefinition?.id !== 'dsh-upstream-auto-continue' || typeof clientDefini
 const module = await import(pathToFileURL(join(installed, 'index.js')).href)
 if (module.name !== 'upstream-auto-continue' || typeof module.apply !== 'function') throw new Error('installed entry does not export the Cordis plugin')
 
+const { Context } = await import('@deepseek-ai/cordis')
 const routes = new Map()
-const ctx = {
-  on: () => () => {},
-  effect: (fn) => { const off = fn(); return () => typeof off === 'function' && off() },
-  agents: { get: () => undefined },
-  webServer: { origin: 'http://127.0.0.1:58875', register: (route) => { routes.set(route.path, route.handler); return () => routes.delete(route.path) } },
-}
+const contextRoot = new Context()
+contextRoot.provide('agents', { get: () => undefined })
+contextRoot.provide('llm', {})
+contextRoot.provide('webServer', { origin: 'http://127.0.0.1:58875', register: (route) => { routes.set(route.path, route.handler); return () => routes.delete(route.path) } })
 const sdk = { isAgentLoopRequest: () => false, createUserMessage: () => ({ id: 'm', role: 'user', content: [], source: { kind: 'user' } }) }
-const engine = await module.apply(ctx, { sdk, ephemeral: true, discover: async () => { throw new Error('offline-check') }, settings: { enabled: false } })
-if (!routes.has('/upstream-auto-continue/status') || !routes.has('/upstream-auto-continue/action')) throw new Error('routes were not registered by the installed copy')
-const res = { status: 0, body: '', writeHead(status) { this.status = status }, end(text) { this.body = text } }
-await routes.get('/upstream-auto-continue/status')({ method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:58875' } }, res)
-if (res.status !== 200 || JSON.parse(res.body).enabled !== false) throw new Error('installed status route did not answer')
-await engine.dispose()
+const previousHome = process.env.DSH_HOME
+process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'uac-verify-home-'))
+let fiber
+let registeredRoutes = []
+try {
+  // Mount through the real Cordis host: this rejects an apply() result that is not a valid effect.
+  fiber = contextRoot.plugin(module, { sdk, discover: async () => { throw new Error('offline-check') }, settings: { enabled: false } })
+  await fiber
+  if (fiber.state !== 2) throw new Error('installed plugin is not ACTIVE') // FiberState.ACTIVE
+  if (!routes.has('/upstream-auto-continue/status') || !routes.has('/upstream-auto-continue/action')) throw new Error('routes were not registered by the installed copy')
+  const res = { status: 0, body: '', writeHead(status) { this.status = status }, end(text) { this.body = text } }
+  await routes.get('/upstream-auto-continue/status')({ method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:58875' } }, res)
+  if (res.status !== 200 || JSON.parse(res.body).enabled !== false) throw new Error('installed status route did not answer')
+  registeredRoutes = [...routes.keys()].sort()
+} finally {
+  if (fiber) await fiber.dispose()
+  if (previousHome === undefined) delete process.env.DSH_HOME
+  else process.env.DSH_HOME = previousHome
+}
 
 const sdkCheck = spawnSync(process.execPath, ['-e', "import('@deepseek-ai/dsh-llm').then(m=>{if(typeof m.isAgentLoopRequest!=='function'||typeof m.createUserMessage!=='function')process.exit(2)})"], { cwd: root, encoding: 'utf8' })
 if (sdkCheck.status !== 0) throw new Error('the real @deepseek-ai/dsh-llm SDK surface is not available: ' + (sdkCheck.stderr || ''))
 const sha256 = createHash('sha256').update(await readFile(tarball)).digest('hex')
-const report = { ok: true, tarball: packed[0].filename, sha256, bytes: packed[0].size, files: files.length, installed: true, offlineInstall: true, payloadMatchesSource: true, clientModule: true, integrationExports: true, routes: [...routes.keys()], realSdk: true }
+const report = { ok: true, tarball: packed[0].filename, sha256, bytes: packed[0].size, files: files.length, installed: true, offlineInstall: true, payloadMatchesSource: true, clientModule: true, integrationExports: true, routes: registeredRoutes, realSdk: true, realCordis: true }
 if (process.argv.includes('--release')) {
   const selected = process.argv.find(arg => arg.startsWith('--release-dir='))?.slice('--release-dir='.length) ?? 'dist'
   const output = resolve(root,selected)

@@ -66,5 +66,8 @@ export async function apply(ctx, config = {}) {
     } catch { return send(res, 400, { ok: false, error: 'operation-rejected' }) }
   })
   ctx.effect(() => () => { for (const off of owned) off() }, 'upstream-auto-continue:routes')
-  return engine
+  // Cordis validates the resolved value of apply() as an effect. A plain object
+  // is not a valid effect, so real mounts must resolve to undefined; only the
+  // ephemeral test harness asks for the engine handle.
+  if (config.ephemeral) return engine
 }
