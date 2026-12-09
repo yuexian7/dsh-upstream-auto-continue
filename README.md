@@ -1,4 +1,4 @@
-# 上游异常自动继续 · 0.1.1
+# 上游异常自动继续 · 0.2.0
 
 原生 DSH 插件，包名 `dsh-upstream-auto-continue`。只在本机 IR 确认**本次请求的实际具体模型已置后**后，向原空闲会话发送一条「继续」。
 
@@ -8,15 +8,24 @@
 - 请求/回执/ACK 必须精确关联；连通灯绿不等于模型已置后。
 - 不发送会话上下文，恢复消息正文固定为「继续」。
 
+## 0.2.0 的改动
+
+- 版本号只写一处：`lib/bridge.js` 的 `VERSION`。以前心跳和测试各写死一次，会漂移。
+- 配置页「测试双向连通」以前点了像没反应：5 秒轮询会无条件把动作刚写下的错误清掉。
+  现在轮询在有动作在进行时避让，动作结束后直接显示「测试通过」或具体原因。
+- 连通灯以前只认 15 秒内的往返回显，DSH 心跳一慢就闪一下。现在读 IR 健康接口的
+  `proofAt`（最后一次真实回显时间）：**任一侧测试成功，两端都记 2 分钟**。
+  灯只用于展示，不构成续发授权；续发仍然要请求/回执/ACK 精确关联。
+
 ## 安装 GitHub Release 资产
 
 需要 DSH **0.2.2-rc.5** 与 Node **24.9.0 或以上**，以及支持本协议的本机 Magpie IR 对端。更高 DSH 版本尚未实机验收。
 
-1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.1.1.tgz`，不是自动生成的 Source code 压缩包。
+1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.2.0.tgz`，不是自动生成的 Source code 压缩包。
 2. 可下载同名 `.tgz.sha256` 核对 SHA-256。Windows PowerShell 示例：
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 "C:\Downloads\dsh-upstream-auto-continue-0.1.1.tgz"
+   Get-FileHash -Algorithm SHA256 "C:\Downloads\dsh-upstream-auto-continue-0.2.0.tgz"
    ```
 
 3. 在 DSH「插件」安装入口填入下载文件的**绝对路径**；也可填发布资产的完整 HTTPS 下载 URL（以 `.tgz` 结尾）。该安装是用户手动操作，插件不会自行安装。

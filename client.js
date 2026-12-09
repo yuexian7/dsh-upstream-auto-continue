@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useState, useEffect } = React
+    const { useState, useEffect, useRef } = React
     const API = '/upstream-auto-continue'
     const codes = { disabled:'插件已暂停', 'ir-both-guards-off':'IR 两个保护均关闭', 'no-match':'未命中 IR 匹配项', 'human-stop':'人为停止，不续', 'tool-turn':'工具回合，不续', 'permission-blocked':'权限/认证问题，不续', 'ir-confirmed':'IR 已确认置后并继续', 'defer-not-proven':'未取得准确模型置后确认', 'handshake-failed':'握手失败，不续', 'loop-limit':'已达到连续次数上限', 'normal-completion':'正常完成，不续', 'changed':'会话或操作已更换，不续' }
     async function request(path, body, signal) {
@@ -20,16 +20,27 @@ window.__ModuleLoader__.load({
       const [workspace, setWorkspace] = useState('D:/WorkSpace/magpie插件/IR')
       const [infoFile, setInfoFile] = useState('')
       const [error, setError] = useState('')
+      const [note, setNote] = useState('')
       const [busy, setBusy] = useState(false)
+      // 5 秒轮询会覆盖动作刚写下的错误：点「测试」后失败信息活不过一轮轮询，
+      // 看上去就像「页面刷新了一下什么都没发生」。轮询期间靠这个标志避让。
+      const acting = useRef(false)
       useEffect(() => {
         let stopped = false; const abort = new AbortController()
-        const load = async () => { try { const v = await request('/status', null, abort.signal); if (!stopped) { setValue(v); setWorkspace(v.irWorkspace); setInfoFile(v.infoFile ?? ''); setError('') } } catch { if (!stopped) setError('本机插件接口不可用') } }
+        const load = async () => { try { const v = await request('/status', null, abort.signal); if (!stopped) { setValue(v); setWorkspace(v.irWorkspace); setInfoFile(v.infoFile ?? ''); if (!acting.current) setError('') } } catch { if (!stopped && !acting.current) setError('本机插件接口不可用') } }
         load(); const timer = setInterval(load, 5000)
         return () => { stopped = true; abort.abort(); clearInterval(timer) }
       }, [])
       async function act(body) {
-        setBusy(true); setError('')
-        try { const v = await request('/action', body); setValue(v); setWorkspace(v.irWorkspace) } catch (e) { setError(e.message) } finally { setBusy(false) }
+        acting.current = true; setBusy(true); setError(''); setNote('')
+        try {
+          const v = await request('/action', body)
+          setValue(v); setWorkspace(v.irWorkspace); setInfoFile(v.infoFile ?? '')
+          // 动作自己的结论必须显示出来：测试失败时灯可能还留着上一次的绿色。
+          if (v.error) setError(String(v.error))
+          else if (body.action === 'test') setNote(v.lamps?.dshToIr === 'green' && v.lamps?.irToDsh === 'green' ? '双向连通测试通过' : '测试已完成，但有一侧还没确认')
+          else setNote('已保存')
+        } catch (e) { setError(e.message) } finally { acting.current = false; setBusy(false) }
       }
       const label = (text, green) => h('span', { style:{ display:'inline-flex',gap:8,alignItems:'center',marginRight:24 } }, h('span', { 'aria-label':green ? '已连通' : '未确认',style:{ width:9,height:9,borderRadius:'50%',background:green ? '#338665' : '#b88b35' } }), text + (green ? ' · 已连通' : ' · 未确认'))
       const buttonStyle = { padding:'6px 12px',marginRight:8,border:'1px solid var(--border-color, #7775)',borderRadius:6,background:'transparent',color:'inherit',cursor:'pointer' }
@@ -55,6 +66,7 @@ window.__ModuleLoader__.load({
         card('上游错误消息检测 · 独立开关',value?.config?.upstreamMessage),
         card('上游终止正文检测 · 独立开关',value?.config?.upstreamContent),
         h('p', {style:{opacity:.75}}, '以上开关与匹配项从 IR 只读同步。请到 IR 两张设置卡修改；连通灯不代表本次实际模型已经置后。每次自动续最多连续 3 次，至少间隔 5 秒。'),
+        note ? h('p', {role:'status'},note) : null,
         error || value?.error ? h('p', {role:'alert'},error || 'IR 服务未连接或协议不兼容；不会自动继续。') : null,
         h('section', {style:sectionStyle}, h('h3',null,'会话状态（不显示正文）'), ...(value?.sessions ?? []).map(s=>h('div',{key:s.sessionId,style:{padding:'7px 0'}},h('code',null,s.sessionId), ' · ' + s.status + ' · 连续 ' + s.consecutive + ' · ' + (codes[s.lastDecision?.code] || s.lastDecision?.code || '等待')))))
     }
