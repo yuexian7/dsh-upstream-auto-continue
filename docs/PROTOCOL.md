@@ -1,4 +1,4 @@
-# 本机 DSH ↔ IR 协议 v1（0.1.0）
+# 本机 DSH ↔ IR 协议 v1（0.1.1）
 
 本文件是本插件与 Magpie IR 伴随服务的唯一约定。任何一侧未按此实现时，本插件一律**不继续**。
 
@@ -84,7 +84,7 @@ IR 为该次恢复建立**一次性内存顺序**，将本次实际坏模型置�
 
 ## 6. 健康、心跳与连通灯
 
-- `POST /v1/heartbeat` / `POST /v1/test`：`{ peer: "dsh-upstream-auto-continue", version: "0.1.0", echo?: <上次 challenge> }`，≤5 秒一次（15 秒内有效）；返回 `{ ok, protocol: 1, at, config, challenge? }`。
+- `POST /v1/heartbeat` / `POST /v1/test`：`{ peer: "dsh-upstream-auto-continue", version: "0.1.1", echo?: <上次 challenge> }`，≤5 秒一次（15 秒内有效）；返回 `{ ok, protocol: 1, at, config, challenge? }`。
 - `GET /v1/health`：`{ ok, name: "magpie-ir-bridge", protocol: 1, version, connected, peer, lastSeen }`。
 - `GET /v1/config`：`{ ok, config: { protocol: 1, upstreamMessage: { enabled, statuses, keywords }, upstreamContent: { enabled, limit, keywords }, terminalKeywords: [] } }`。
 - 灯：DSH→IR 看 health+config；IR→DSH 使用显式 `roundtrip === true`。仅旧 health 不提供 roundtrip 字段时兼容 connected；明确 roundtrip=false 不可被 connected=true 覆盖。**灯绿不代表本次模型已置后**，只有第 4、5 节的回执与 ACK 才构成授权。

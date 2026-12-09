@@ -36,7 +36,7 @@ run('npm', ['install', '--offline', '--no-audit', '--no-fund', '--ignore-scripts
 
 const installed = join(project, 'node_modules', 'dsh-upstream-auto-continue')
 const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'))
-if (manifest.version !== '0.1.0' || manifest.dsh.bundle.patch !== './cordis.patch.yml') throw new Error('installed manifest is wrong')
+if (manifest.version !== '0.1.1' || manifest.dsh.bundle.patch !== './cordis.patch.yml') throw new Error('installed manifest is wrong')
 
 for (const path of files) {
   if (!(await readFile(join(installed,path))).equals(await readFile(join(root,path)))) throw new Error('installed payload differs: '+path)

@@ -1,4 +1,4 @@
-# 上游异常自动继续 · 0.1.0
+# 上游异常自动继续 · 0.1.1
 
 原生 DSH 插件，包名 `dsh-upstream-auto-continue`。只在本机 IR 确认**本次请求的实际具体模型已置后**后，向原空闲会话发送一条「继续」。
 
@@ -12,15 +12,15 @@
 
 需要 DSH **0.2.2-rc.5** 与 Node **24.9.0 或以上**，以及支持本协议的本机 Magpie IR 对端。更高 DSH 版本尚未实机验收。
 
-1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.1.0.tgz`，不是自动生成的 Source code 压缩包。
+1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.1.1.tgz`，不是自动生成的 Source code 压缩包。
 2. 可下载同名 `.tgz.sha256` 核对 SHA-256。Windows PowerShell 示例：
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 "C:\Downloads\dsh-upstream-auto-continue-0.1.0.tgz"
+   Get-FileHash -Algorithm SHA256 "C:\Downloads\dsh-upstream-auto-continue-0.1.1.tgz"
    ```
 
 3. 在 DSH「插件」安装入口填入下载文件的**绝对路径**；也可填发布资产的完整 HTTPS 下载 URL（以 `.tgz` 结尾）。该安装是用户手动操作，插件不会自行安装。
-4. bundle 加载后，在「上游异常自动继续」设置页确认发现配置，先测试双向连通，再明确勾选启用。
+4. bundle 加载后，在 DSH 的「插件」页打开本插件，配置区就在该插件的原生详情页内；确认发现配置，先测试双向连通，再明确勾选启用。
 
 本地/HTTPS tarball 的安装规格已对照当前 DSH 官方 `dsh-plugin-manager/src/install-spec.ts` 核实；此次开发没有安装到正在运行的 DSH。
 

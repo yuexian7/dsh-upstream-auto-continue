@@ -1,12 +1,11 @@
-# 0.1.0 发布与验收边界
+# 0.1.1 发布与验收边界
 
 ## 要上传的资产
 
-- `dist/dsh-upstream-auto-continue-0.1.0.tgz`：npm 格式原生 DSH bundle（不是仓库源码压缩包）。
-- `dist/dsh-upstream-auto-continue-0.1.0.tgz.sha256`：下载完整性校验。
-- 可选 `dist/verification.json`：包大小、SHA-256、离线安装结果；不含 token 或会话正文。
+- `dist/dsh-upstream-auto-continue-0.1.1.tgz`：npm 格式原生 DSH bundle（不是仓库源码压缩包）。
+- `dist/dsh-upstream-auto-continue-0.1.1.tgz.sha256`：下载完整性校验。
 
-Release 标记由 lead 确定；不要猜测仓库 owner 或尚不存在的资产 URL。安装 URL 应指向发布资产并以 .tgz 结尾。
+0.1.0 的 `apply()` 返回普通对象，Cordis 会以 `Invalid effect` 拒绝挂载；0.1.1 修复该问题，并移除自定义插件页签，配置只出现在 DSH 原生「插件」详情页。
 
 ## 构建者步骤
 
@@ -18,11 +17,7 @@ node scripts/verify-package.mjs --release
 
 脚本通过当前 Node 旁的 npm-cli.js 执行，不通过 shell 拼接路径。npm pack 不执行 lifecycle scripts；安装使用 --offline、--ignore-scripts、--legacy-peer-deps，仅安装插件 payload。DSH 自己提供 SDK peer；本项目真实 SDK 能力另行核验。
 
-资产不可覆盖。已有 dist 同版本资产时先停下来确认版本/来源，不自动删除或重建覆盖。最终方案 B 候选保存在 `dist/release-b/`，其同名资产取代旧包作为本次上传候选；旧 dist 资产留作恢复记录。
-
-```text
-node scripts/verify-package.mjs --release --release-dir=dist/release-b
-```
+资产不可覆盖是同版本发布原则；新版本使用新的文件名和 tag。发布前确认 `dist/` 里只保留当前版本的 tarball、SHA-256 与验证报告，旧候选目录不应再上传。
 
 ## 恢复支持范围：方案 B
 
@@ -36,9 +31,7 @@ IR 为该次恢复建立**一次性内存顺序**，将本次实际坏模型置�
 
 ## 已验证与未验证
 
-本地测试包括原生事件/状态机、真实 loopback HTTP BridgeClient、错误/过期/身份错配、人工输入与 ACK 等待取消、并发 scope 隔离、一次性 resume-id、真实 SDK 标记及消息构造能力、客户端模块注册、离线 tarball 安装导入。
-
-lead 已报告跨插件 `test-bridge-cross` 使用真实 BridgeClient/ContinueEngine 模块与 HTTP 对端通过：discovery、双向精确 challenge、receipt/defer、同会话续一次、一次性目标路由、providers 字节不变与配置变更拒绝。该证据由 lead 执行与维护，本项目本地测试未替代或重复其跨项目测试。
+本地测试包括原生事件/状态机、真实 loopback HTTP BridgeClient、错误/过期/身份错配、人工输入与 ACK 等待取消、并发 scope 隔离、一次性 resume-id、真实 SDK 标记及消息构造能力、客户端模块注册、离线 tarball 安装导入、真实 Cordis 宿主挂载。
 
 Host/Agent 由受控替身驱动；客户端注册通过离线模块加载检查。**不等同于真实 DSH GUI 安装或真实模型恢复验收。** 本子任务禁止向真实会话发消息、安装运行中 DSH、修改 IR、提交或推送；这些工作不在上述证据范围。
 

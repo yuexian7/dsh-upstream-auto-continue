@@ -59,8 +59,9 @@ window.__ModuleLoader__.load({
         h('section', {style:sectionStyle}, h('h3',null,'会话状态（不显示正文）'), ...(value?.sessions ?? []).map(s=>h('div',{key:s.sessionId,style:{padding:'7px 0'}},h('code',null,s.sessionId), ' · ' + s.status + ' · 连续 ' + s.consecutive + ' · ' + (codes[s.lastDecision?.code] || s.lastDecision?.code || '等待')))))
     }
     function apply(ctx) {
+      // DSH's native Plugins page renders this on the bundle's own page.
+      // No extra tab or sidebar entry: the native page is the only entry point.
       ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name:'plugins.bundle.config',key:'dsh-upstream-auto-continue' }, props => props.view === 'summary' ? null : h(Panel)))
-      ctx.slots.inject('plugins.tab', () => ctx.slots.register({ name:'plugins.tab',id:'upstream-auto-continue',order:80,label:()=> '上游异常自动继续' }, Panel))
     }
     return { name:'dsh-upstream-auto-continue',inject:['slots'],apply }
   }
