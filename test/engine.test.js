@@ -206,7 +206,7 @@ test('connected alone cannot override an explicit failed challenge roundtrip', a
   const h = harness({ health: { ok:true, name:'magpie-ir-bridge', protocol:1, connected:true, roundtrip:false } })
   await h.engine.connect()
   assert.equal(h.engine.status().lamps.dshToIr,'green')
-  assert.equal(h.engine.status().lamps.irToDsh,'amber')
+  assert.equal(h.engine.status().lamps.irToDsh,'red')
   h.client.health = async () => ({ok:true,name:'magpie-ir-bridge',protocol:1,connected:true,roundtrip:true})
   await h.engine.connect()
   assert.equal(h.engine.status().lamps.irToDsh,'green')

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { localCarrier } from './helpers/desktop-carrier.js'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,15 +24,14 @@ test('a real Cordis host accepts the plugin apply() result', async (t) => {
   const root = new Context()
   root.provide('agents', { get: () => undefined })
   root.provide('llm', {})
-  root.provide('webServer', {
-    origin: 'http://127.0.0.1:58875',
-    register(route) { routes.set(route.path, route.handler); return () => routes.delete(route.path) },
-  })
+  const { webServer, connection } = localCarrier(routes)
+  root.provide('webServer', webServer)
+  root.provide('connection', connection)
 
   const fiber = root.plugin(plugin, { sdk, discover: async () => { throw new Error('offline-test') }, settings: { enabled: false } })
   await fiber
   // FiberState.ACTIVE: await fiber rethrows any startup error, including "Invalid effect".
   assert.equal(fiber.state, 2)
-  assert.deepEqual([...routes.keys()].sort(), ['/upstream-auto-continue/action', '/upstream-auto-continue/status'])
+  assert.deepEqual([...routes.keys()].sort(), ['/_dsh/upstream-auto-continue/action', '/_dsh/upstream-auto-continue/status'])
   await fiber.dispose()
 })

@@ -1,69 +1,63 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply } from '../index.js'
+import { localCarrier } from './helpers/desktop-carrier.js'
 
-const sdk = {
-  isAgentLoopRequest: () => false,
-  createUserMessage: () => ({ id: 'm', role: 'user', content: [], source: { kind: 'user' } }),
+const BASE = '/_dsh/upstream-auto-continue'
+const sdk = { isAgentLoopRequest:()=>false, createUserMessage:()=>({id:'offline'}) }
+const mutation = { 'content-type':'application/json', 'x-dsh-uac-action':'1' }
+async function mount(t) {
+  const carrier = localCarrier()
+  const ctx = { agents:{get:()=>undefined}, ...carrier, on() {}, effect(fn) { return fn() } }
+  const engine = await apply(ctx, {sdk, ephemeral:true, discover:async()=>{throw new Error('offline')}})
+  await engine.connect(); t.after(()=>engine.dispose())
+  return { ...carrier, engine }
 }
 
-function fakeCtx() {
-  const routes = new Map()
-  const agents = new Map()
-  return {
-    routes,
-    agents,
-    on() { return () => {} },
-    effect(fn) { const off = fn(); return () => typeof off === 'function' && off() },
-    agents2: undefined,
-    webServer: {
-      origin: 'http://127.0.0.1:58875',
-      register(route) { routes.set(route.path, route.handler); return () => routes.delete(route.path) },
-    },
+test('Desktop-equivalent forwarder reaches status, settings and test on the current Host SDK shape', async t => {
+  const h = await mount(t)
+  assert.deepEqual([...h.routes.keys()].sort(),[BASE+'/action', BASE+'/status'])
+  assert.equal((await h.http('/upstream-auto-continue/status')).status,404)
+  const status = await h.desktopFetch('.'+BASE+'/status'); assert.equal(status.status,200)
+  assert.equal((await status.json()).enabled,false)
+  const posted = body => h.desktopFetch('.'+BASE+'/action',{method:'POST',headers:{origin:'dsh-app://app',...mutation},body:JSON.stringify(body)})
+  const saved = await posted({action:'settings',enabled:false,irWorkspace:'D:/fixture'}); assert.equal(saved.status,200)
+  assert.equal((await saved.json()).irWorkspace,'D:/fixture')
+  const checked = await posted({action:'test'}); assert.equal(checked.status,200)
+  const value = await checked.json(); assert.equal(value.lastTest.ok,false); assert.equal(value.enabled,false)
+  assert.doesNotMatch(JSON.stringify(value),/synthetic=|challenge|authorization/i)
+})
+
+test('only an admitted local browser owner may read or act, including through the desktop shell', async t => {
+  const h = await mount(t); const path = BASE+'/status'; const owner = {cookie:'synthetic=owner'}
+  assert.equal((await h.http(path)).status,401)
+  assert.equal((await h.http(path,{headers:{cookie:'synthetic=other'}})).status,403)
+  assert.equal((await h.http(path,{remoteAddress:'192.0.2.1',headers:owner})).status,403)
+  for (const bad of [{host:'example.invalid'}, {origin:'null'}, {origin:'https://example.invalid'}, {'sec-fetch-site':'cross-site'}, {forwarded:'fixture'}]) {
+    assert.equal((await h.http(path,{headers:{...owner,...bad}})).status,403)
   }
-}
-
-function response() {
-  return { status: 0, headers: {}, body: '', writeHead(status, headers) { this.status = status; Object.assign(this.headers, headers) }, end(text) { this.body = text } }
-}
-
-test('the host plugin registers only its own read/action routes', async () => {
-  const ctx = fakeCtx()
-  ctx.agents = { get: () => undefined }
-  const engine = await apply(ctx, { sdk, ephemeral: true, discover: async () => { throw new Error('offline-test') }, settings: { enabled: false } })
-  assert.deepEqual([...ctx.routes.keys()].sort(), ['/upstream-auto-continue/action', '/upstream-auto-continue/status'])
-  const res = response()
-  await ctx.routes.get('/upstream-auto-continue/status')({ method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:58875' } }, res)
-  assert.equal(res.status, 200)
-  const value = JSON.parse(res.body)
-  assert.equal(value.ok, true)
-  assert.equal(value.enabled, false)
-  assert.match(value.warning, /不会自动修改/)
-  await engine.dispose()
+  assert.equal((await h.desktopFetch('.'+path,{headers:{origin:'https://example.invalid'}})).status,403)
+  assert.equal((await h.http(path,{headers:{...owner,origin:h.origin}})).status,200)
+  h.connection.admit = () => { throw new Error('fixture unavailable') }; assert.equal((await h.desktopFetch('.'+path)).status,403)
 })
 
-test('the status route refuses a cross-site or non-loopback caller', async () => {
-  const ctx = fakeCtx()
-  const engine = await apply(ctx, { sdk, ephemeral: true, discover: async () => { throw new Error('offline-test') }, settings: { enabled: false } })
-  const route = ctx.routes.get('/upstream-auto-continue/status')
-  const foreign = response()
-  await route({ method: 'GET', socket: { remoteAddress: '10.0.0.2' }, headers: { host: '127.0.0.1:58875' } }, foreign)
-  assert.equal(foreign.status, 403)
-  const crossSite = response()
-  await route({ method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:58875', origin: 'http://evil.example' } }, crossSite)
-  assert.equal(crossSite.status, 403)
-  await engine.dispose()
+test('a settings mutation additionally requires the explicit header and JSON, with bounded input', async t => {
+  const h = await mount(t); const path = BASE+'/action'; const body = JSON.stringify({action:'settings',enabled:false,irWorkspace:'D:/fixture'})
+  assert.equal((await h.http(path,{method:'POST',headers:mutation,body})).status,401)
+  for (const headers of [{'content-type':'application/json'}, {'x-dsh-uac-action':'1'}, {...mutation,'content-type':'application/jsonx'}]) {
+    assert.equal((await h.desktopFetch('.'+path,{method:'POST',headers,body})).status,403)
+  }
+  assert.equal((await h.desktopFetch('.'+path,{method:'POST',headers:mutation,body:' '.repeat(4097)})).status,400)
+  assert.equal((await h.http(path,{method:'POST',headers:{origin:h.origin,cookie:'synthetic=owner',...mutation},body})).status,200)
 })
 
-test('a settings action requires the explicit header and a JSON content type', async () => {
-  const ctx = fakeCtx()
-  const engine = await apply(ctx, { sdk, ephemeral: true, discover: async () => { throw new Error('offline-test') }, settings: { enabled: false } })
-  const route = ctx.routes.get('/upstream-auto-continue/action')
-  const rejected = response()
-  await route({ method: 'POST', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:58875', 'content-type': 'application/json' }, [Symbol.asyncIterator]: async function* () { yield Buffer.from('{}') } }, rejected)
-  assert.equal(rejected.status, 403)
-  const accepted = response()
-  await route({ method: 'POST', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:58875', origin: 'http://127.0.0.1:58875', 'content-type': 'application/json', 'x-dsh-uac-action': '1' }, [Symbol.asyncIterator]: async function* () { yield Buffer.from(JSON.stringify({ action: 'settings', enabled: false, irWorkspace: 'D:/WorkSpace/magpie插件/IR' })) } }, accepted)
-  assert.equal(accepted.status, 200)
-  await engine.dispose()
+test('concurrent settings and test actions cannot replace the in-flight action result', async t => {
+  const h = await mount(t); let release, notify
+  const entered = new Promise(r => { notify = r })
+  h.engine.discover = async () => { await new Promise(r => { release = r; notify() }); throw new Error('offline') }
+  const action = x => h.desktopFetch('.'+BASE+'/action',{method:'POST',headers:mutation,body:JSON.stringify(x)})
+  const inFlight = action({action:'test'}); await entered
+  const concurrent = await action({action:'settings',enabled:true,irWorkspace:'elsewhere'})
+  assert.equal(concurrent.status,409); assert.equal(h.engine.settings.enabled,false)
+  release(); const result = await inFlight; assert.equal(result.status,200); assert.equal((await result.json()).lastTest.ok,false)
 })

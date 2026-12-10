@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, copyFile, constants } from 'node:f
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
+import { localCarrier } from '../test/helpers/desktop-carrier.js'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -56,8 +57,10 @@ const routes = new Map()
 const contextRoot = new Context()
 contextRoot.provide('agents', { get: () => undefined })
 contextRoot.provide('llm', {})
-contextRoot.provide('webServer', { origin: 'http://127.0.0.1:58875', register: (route) => { routes.set(route.path, route.handler); return () => routes.delete(route.path) } })
-const sdk = { isAgentLoopRequest: () => false, createUserMessage: () => ({ id: 'm', role: 'user', content: [], source: { kind: 'user' } }) }
+const carrier = localCarrier(routes)
+contextRoot.provide('webServer', carrier.webServer)
+contextRoot.provide('connection', carrier.connection)
+const sdk = await import('@deepseek-ai/dsh-llm')
 const previousHome = process.env.DSH_HOME
 process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'uac-verify-home-'))
 let fiber
@@ -67,10 +70,15 @@ try {
   fiber = contextRoot.plugin(module, { sdk, discover: async () => { throw new Error('offline-check') }, settings: { enabled: false } })
   await fiber
   if (fiber.state !== 2) throw new Error('installed plugin is not ACTIVE') // FiberState.ACTIVE
-  if (!routes.has('/upstream-auto-continue/status') || !routes.has('/upstream-auto-continue/action')) throw new Error('routes were not registered by the installed copy')
-  const res = { status: 0, body: '', writeHead(status) { this.status = status }, end(text) { this.body = text } }
-  await routes.get('/upstream-auto-continue/status')({ method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:58875' } }, res)
-  if (res.status !== 200 || JSON.parse(res.body).enabled !== false) throw new Error('installed status route did not answer')
+  const base = './_dsh/upstream-auto-continue'
+  const status = await carrier.desktopFetch(base + '/status')
+  if (status.status !== 200 || (await status.json()).version !== manifest.version) throw new Error('installed Desktop status route did not answer')
+  const action = body => carrier.desktopFetch(base + '/action', {method:'POST',headers:{origin:'dsh-app://app','content-type':'application/json','x-dsh-uac-action':'1'},body:JSON.stringify(body)})
+  const saved = await action({action:'settings',enabled:false,irWorkspace:'IR-fixture'})
+  if (saved.status !== 200 || (await saved.json()).irWorkspace !== 'IR-fixture') throw new Error('installed settings action was not reachable')
+  const tested = await action({action:'test'})
+  if (tested.status !== 200 || (await tested.json()).lastTest?.ok !== false) throw new Error('installed test action did not return the offline failure')
+  if ((await carrier.http('/_dsh/upstream-auto-continue/status')).status !== 401) throw new Error('unauthenticated direct read was not rejected')
   registeredRoutes = [...routes.keys()].sort()
 } finally {
   if (fiber) await fiber.dispose()
@@ -81,9 +89,9 @@ try {
 const sdkCheck = spawnSync(process.execPath, ['-e', "import('@deepseek-ai/dsh-llm').then(m=>{if(typeof m.isAgentLoopRequest!=='function'||typeof m.createUserMessage!=='function')process.exit(2)})"], { cwd: root, encoding: 'utf8' })
 if (sdkCheck.status !== 0) throw new Error('the real @deepseek-ai/dsh-llm SDK surface is not available: ' + (sdkCheck.stderr || ''))
 const sha256 = createHash('sha256').update(await readFile(tarball)).digest('hex')
-const report = { ok: true, tarball: packed[0].filename, sha256, bytes: packed[0].size, files: files.length, installed: true, offlineInstall: true, payloadMatchesSource: true, clientModule: true, integrationExports: true, routes: registeredRoutes, realSdk: true, realCordis: true }
+const report = { ok: true, tarball: packed[0].filename, sha256, bytes: packed[0].size, files: files.length, installed: true, offlineInstall: true, payloadMatchesSource: true, clientModule: true, integrationExports: true, routes: registeredRoutes, realSdk: true, realCordis: true, desktopEquivalent: true, unauthenticatedRefused: true }
 if (process.argv.includes('--release')) {
-  const selected = process.argv.find(arg => arg.startsWith('--release-dir='))?.slice('--release-dir='.length) ?? 'dist'
+  const selected = process.argv.find(arg => arg.startsWith('--release-dir='))?.slice('--release-dir='.length) ?? 'dist/' + manifest.version + '-desktop'
   const output = resolve(root,selected)
   if (output !== join(root,'dist') && !output.startsWith(join(root,'dist') + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('release output must stay inside project dist')
   await mkdir(output,{recursive:true})

@@ -1,4 +1,4 @@
-# 上游异常自动继续 · 0.2.0
+# 上游异常自动继续 · 0.2.1
 
 原生 DSH 插件，包名 `dsh-upstream-auto-continue`。只在本机 IR 确认**本次请求的实际具体模型已置后**后，向原空闲会话发送一条「继续」。
 
@@ -8,28 +8,27 @@
 - 请求/回执/ACK 必须精确关联；连通灯绿不等于模型已置后。
 - 不发送会话上下文，恢复消息正文固定为「继续」。
 
-## 0.2.0 的改动
+## 0.2.1 的改动
 
-- 版本号只写一处：`lib/bridge.js` 的 `VERSION`。以前心跳和测试各写死一次，会漂移。
-- 配置页「测试双向连通」以前点了像没反应：5 秒轮询会无条件把动作刚写下的错误清掉。
-  现在轮询在有动作在进行时避让，动作结束后直接显示「测试通过」或具体原因。
-- 连通灯以前只认 15 秒内的往返回显，DSH 心跳一慢就闪一下。现在读 IR 健康接口的
-  `proofAt`（最后一次真实回显时间）：**任一侧测试成功，两端都记 2 分钟**。
-  灯只用于展示，不构成续发授权；续发仍然要请求/回执/ACK 精确关联。
+- 配置入口在 DSH「设置 → 上游异常自动继续」，插件详情页保留同一面板。轮询不会覆盖未保存路径，迟到的请求不会把按钮结果改回旧状态。
+- 修复 Desktop 的「本机插件接口不可用」。本机 Host 使用实际 SDK 的 `getOrigin()` 和 `connection.admit()` 校验受认证的本地浏览器所有者；桌面外壳负责转发，插件不持有、读取或复制登录凭证。
+- 心跳与状态显示共用包清单版本；只改工作区不会更新已安装的插件。排查时 desktop profile 仍有旧的 0.1.1 副本，因此 IR 实际收到的是 0.1.1。
+- 点「测试」只以本次新 challenge 获得 IR 精确回显确认为通过；旧绿灯不能掩盖本次失败。支持共享测试记录的 IR 会同步发起方、时间及正在验证/通过/已过期；旧 IR 仍可做本机精确回显测试。
+- 两盏灯仅显示链路状态：DSH→IR 是最近 15 秒握手；IR→DSH 认最近 2 分钟的实际回显时间。自动续发仍需当前请求的模型置后回执和 ACK。
 
 ## 安装 GitHub Release 资产
 
 需要 DSH **0.2.2-rc.5** 与 Node **24.9.0 或以上**，以及支持本协议的本机 Magpie IR 对端。更高 DSH 版本尚未实机验收。
 
-1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.2.0.tgz`，不是自动生成的 Source code 压缩包。
+1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.2.1.tgz`，不是自动生成的 Source code 压缩包。
 2. 可下载同名 `.tgz.sha256` 核对 SHA-256。Windows PowerShell 示例：
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 "C:\Downloads\dsh-upstream-auto-continue-0.2.0.tgz"
+   Get-FileHash -Algorithm SHA256 "C:\Downloads\dsh-upstream-auto-continue-0.2.1.tgz"
    ```
 
 3. 在 DSH「插件」安装入口填入下载文件的**绝对路径**；也可填发布资产的完整 HTTPS 下载 URL（以 `.tgz` 结尾）。该安装是用户手动操作，插件不会自行安装。
-4. bundle 加载后，在 DSH 的「插件」页打开本插件，配置区就在该插件的原生详情页内；确认发现配置，先测试双向连通，再明确勾选启用。
+4. bundle 加载后，打开 DSH「设置 → 上游异常自动继续」（也可从「插件」详情页配置区进入）；确认发现配置，先测试双向连通，再明确勾选启用。更新后刷新现有页面；若 Host 仍报告旧版本，重载插件或重启 DSH 后再确认状态版本为 0.2.1。
 
 本地/HTTPS tarball 的安装规格已对照当前 DSH 官方 `dsh-plugin-manager/src/install-spec.ts` 核实；此次开发没有安装到正在运行的 DSH。
 
@@ -76,7 +75,7 @@ IR 为该次恢复建立**一次性内存顺序**，将本次实际坏模型置�
 node scripts/build.mjs
 node --test "test/**/*.test.js"
 node scripts/verify-package.mjs
-node scripts/verify-package.mjs --release
+node scripts/verify-package.mjs --release --release-dir=dist/0.2.1-desktop
 ```
 
 最后一条在离线 tarball 安装、导入、Host 路由及真实 SDK 能力检查通过后，将已验证资产与 SHA-256 留在 `dist/`，拒绝覆盖旧版本资产。Host 路由检查使用真实 Cordis 宿主挂载，会校验 `apply()` 的返回值是否为合法 effect，而不是只调用函数的假 ctx。测试不使用真实会话，安装检查仅在独立临时目录；发布/提交/推送由 lead 统一负责。

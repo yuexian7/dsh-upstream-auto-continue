@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { localCarrier } from './helpers/desktop-carrier.js'
 import { isAgentLoopRequest, markAgentLoopRequest, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { apply } from '../index.js'
 
@@ -20,7 +21,7 @@ test('the host plugin mounts with the real SDK module and sends nothing while di
     on: () => () => {},
     effect: (fn) => { const off = fn(); return () => typeof off === 'function' && off() },
     agents: { get: () => undefined },
-    webServer: { origin: 'http://127.0.0.1:58875', register: (route) => { routes.set(route.path, route.handler); return () => routes.delete(route.path) } },
+    ...localCarrier(routes),
   }
   const engine = await apply(ctx, { ephemeral: true, discover: async () => { throw new Error('offline-test') }, settings: { enabled: false } })
   assert.equal(engine.settings.enabled, false)

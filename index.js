@@ -5,8 +5,8 @@ import { mkdir, readFile, writeFile, rename } from 'node:fs/promises'
 import { ContinueEngine } from './lib/engine.js'
 
 export const name = 'upstream-auto-continue'
-export const inject = ['agents', 'llm', 'webServer']
-const API = '/upstream-auto-continue'
+export const inject = ['agents', 'llm', 'webServer', 'connection']
+const API = '/_dsh/upstream-auto-continue'
 const stateDir = () => join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'upstream-auto-continue')
 const defaults = () => ({ enabled: false, irWorkspace: 'D:/WorkSpace/magpie插件/IR', infoFile: '' })
 
@@ -26,44 +26,64 @@ export async function apply(ctx, config = {}) {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
     res.end(JSON.stringify(value))
   }
-  const safe = (req, mutate) => {
-    const remote = req.socket?.remoteAddress
-    if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote)) return false
-    const expected = ctx.webServer.origin
-    if (req.headers.host !== new URL(expected).host) return false
-    if (req.headers.origin !== undefined && req.headers.origin !== expected) return false
-    if (['cross-site','none'].includes(req.headers['sec-fetch-site'])) return false
-    if (mutate && (req.headers.origin !== expected || req.headers['x-dsh-uac-action'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json'))) return false
-    return true
+  // Desktop rejects non-app Origins itself, then strips Origin and forwards its own
+  // signed Host session. Never trust an absent Origin alone: use DSH admission for
+  // both carriers, with the same local socket, authority and browser-owner boundary.
+  const rejection = (req, mutate) => {
+    try {
+      if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)) return 403
+      const expected = new URL(ctx.webServer.getOrigin())
+      if (req.headers.host !== expected.host || (req.headers.origin !== undefined && req.headers.origin !== expected.origin)) return 403
+      if (Object.keys(req.headers).some(key => /^(?:forwarded$|via$|x-forwarded-|x-real-ip$)/i.test(key))) return 403
+      const site = req.headers['sec-fetch-site']
+      if (['cross-site','none'].includes(site) || (mutate && site !== undefined && req.headers.origin === undefined)) return 403
+      const admission = ctx.connection.admit(req)
+      if (!admission.peer) return admission.rejection === 401 ? 401 : 403
+      if (admission.peer.principal.kind !== 'owner' || typeof admission.peer.id !== 'string' || admission.peer.id !== ctx.connection.browserPeer.id) return 403
+      if (mutate && (req.headers['x-dsh-uac-action'] !== '1' || String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() !== 'application/json')) return 403
+      return 0
+    } catch { return 403 }
   }
   const register = (path, handler) => owned.push(ctx.webServer.register({ kind: 'exact', path: API + path, handler }))
   register('/status', (req, res) => {
-    if (!safe(req, false)) return send(res, 403, { ok: false, error: 'untrusted-origin' })
+    const denied = rejection(req, false)
+    if (denied) return send(res, denied, { ok: false, error: 'not-admitted' })
     if (req.method !== 'GET') return send(res, 405, { ok: false })
     return send(res, 200, { ok: true, ...engine.status() })
   })
+  let mutating = false
   register('/action', async (req, res) => {
     if (req.method !== 'POST') return send(res, 405, { ok: false })
-    if (!safe(req, true)) return send(res, 403, { ok: false, error: 'untrusted-origin' })
+    const denied = rejection(req, true)
+    if (denied) return send(res, denied, { ok: false, error: 'not-admitted' })
+    if (mutating) return send(res, 409, { ok:false, error:'action-in-progress' })
+    mutating = true
     try {
       let size = 0; const chunks = []
       for await (const chunk of req) { size += chunk.length; if (size > 4096) throw new Error('body-limit'); chunks.push(chunk) }
       const body = JSON.parse(Buffer.concat(chunks).toString())
-      if (body.action === 'test') { await engine.connect(true); return send(res, 200, { ok: true, ...engine.status() }) }
+      if (body.action === 'test') {
+        const settings = engine.settings
+        const verified = await engine.connect(true); const status = engine.status()
+        if (engine.closed || engine.settings !== settings || status.lastTest?.ok !== verified) return send(res, 409, { ok:false, error:'test-interrupted' })
+        return send(res, 200, { ok:true, ...status })
+      }
       if (body.action !== 'settings' || typeof body.enabled !== 'boolean' || typeof body.irWorkspace !== 'string' || !body.irWorkspace.trim() || body.irWorkspace.length > 1500) throw new Error('invalid-settings')
+      if (body.infoFile !== undefined && (typeof body.infoFile !== 'string' || body.infoFile.length > 1500)) throw new Error('invalid-settings')
       // Changes invalidate every pending handshake before persistence is attempted.
       for (const slot of engine.sessions.values()) { slot.state.revision++; slot.resume = null }
-      if (body.infoFile !== undefined && (typeof body.infoFile !== 'string' || body.infoFile.length > 1500)) throw new Error('invalid-settings')
       const next = { enabled: body.enabled, irWorkspace: body.irWorkspace.trim(), infoFile: (body.infoFile ?? engine.settings.infoFile ?? '').trim() }
       if (!config.ephemeral) {
         await mkdir(stateDir(), { recursive: true })
         const path = join(stateDir(), 'settings.json'); const temp = path + '.' + process.pid + '.tmp'
         await writeFile(temp, JSON.stringify(next), { mode: 0o600 }); await rename(temp, path)
       }
+      if (engine.settings.irWorkspace !== next.irWorkspace || engine.settings.infoFile !== next.infoFile) engine.resetLink()
       engine.settings = next
       await engine.connect()
       return send(res, 200, { ok: true, ...engine.status() })
     } catch { return send(res, 400, { ok: false, error: 'operation-rejected' }) }
+    finally { mutating = false }
   })
   ctx.effect(() => () => { for (const off of owned) off() }, 'upstream-auto-continue:routes')
   // Cordis validates the resolved value of apply() as an effect. A plain object

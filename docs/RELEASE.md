@@ -1,23 +1,25 @@
-# 0.1.1 发布与验收边界
+# 0.2.1 发布与验收边界
 
 ## 要上传的资产
 
-- `dist/dsh-upstream-auto-continue-0.1.1.tgz`：npm 格式原生 DSH bundle（不是仓库源码压缩包）。
-- `dist/dsh-upstream-auto-continue-0.1.1.tgz.sha256`：下载完整性校验。
+- `dist/0.2.1-desktop/dsh-upstream-auto-continue-0.2.1.tgz`：npm 格式原生 DSH bundle（不是仓库源码压缩包）。
+- `dist/0.2.1-desktop/dsh-upstream-auto-continue-0.2.1.tgz.sha256`：下载完整性校验。
 
-0.1.0 的 `apply()` 返回普通对象，Cordis 会以 `Invalid effect` 拒绝挂载；0.1.1 修复该问题，并移除自定义插件页签，配置只出现在 DSH 原生「插件」详情页。
+0.2.1 保留合法 Cordis effect 返回行为，增加原生 DSH 设置入口，并修复显式测试被轮询吞掉以及 echo 前健康快照造成的双向显示滞后。运行版本、心跳和测试共用包清单版本；未保存的发现路径不会被轮询覆盖。
+
+排查时真实 desktop profile 安装副本仍为 0.1.1，清单及 bridge 心跳/测试硬编码均为 0.1.1；工作区 0.2.0 不会自动替换它。旧代码还误将 Host SDK 的 `getOrigin()` 当成 `.origin` 属性，并假设 Desktop 转发的 POST 必定带 Origin。新路由使用实际的 `getOrigin()`、`connection.admit(req)`，并要求本地 socket、精确 Host、已认证浏览器所有者、合法请求来源及显式动作头。未提供未认证回退。
 
 ## 构建者步骤
 
 ```text
 node scripts/build.mjs
 node --test "test/**/*.test.js"
-node scripts/verify-package.mjs --release
+node scripts/verify-package.mjs --release --release-dir=dist/0.2.1-desktop
 ```
 
 脚本通过当前 Node 旁的 npm-cli.js 执行，不通过 shell 拼接路径。npm pack 不执行 lifecycle scripts；安装使用 --offline、--ignore-scripts、--legacy-peer-deps，仅安装插件 payload。DSH 自己提供 SDK peer；本项目真实 SDK 能力另行核验。
 
-资产不可覆盖是同版本发布原则；新版本使用新的文件名和 tag。发布前确认 `dist/` 里只保留当前版本的 tarball、SHA-256 与验证报告，旧候选目录不应再上传。
+脚本不覆盖旧资产。只使用 `dist/0.2.1-desktop/` 中的发布候选、SHA-256 和同目录报告，不要上传早期 `dist/0.2.1/` 候选。
 
 ## 恢复支持范围：方案 B
 
@@ -33,7 +35,7 @@ IR 为该次恢复建立**一次性内存顺序**，将本次实际坏模型置�
 
 本地测试包括原生事件/状态机、真实 loopback HTTP BridgeClient、错误/过期/身份错配、人工输入与 ACK 等待取消、并发 scope 隔离、一次性 resume-id、真实 SDK 标记及消息构造能力、客户端模块注册、离线 tarball 安装导入、真实 Cordis 宿主挂载。
 
-Host/Agent 由受控替身驱动；客户端注册通过离线模块加载检查。**不等同于真实 DSH GUI 安装或真实模型恢复验收。** 本子任务禁止向真实会话发消息、安装运行中 DSH、修改 IR、提交或推送；这些工作不在上述证据范围。
+Host/Agent 由受控替身驱动；已按真实 0.2.2-rc.5 Electron `forwardWebRequest` 与 Host SDK 形状测试受控 Desktop 载体，驱动发布客户端操作状态、保存和测试，覆盖缺少认证、错误所有者、跨源、迟到轮询、两端测试、旧证明、过期及旧 IR。**不等同于真实 DSH GUI 安装或真实模型恢复验收。** 本子任务禁止向真实会话发消息、安装运行中 DSH、修改 IR、提交或推送；这些工作不在上述证据范围。
 
 ## lead 集成检查表
 
