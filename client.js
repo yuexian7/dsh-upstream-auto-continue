@@ -53,7 +53,6 @@ window.__ModuleLoader__.load({
     }
     function Panel() {
       const [value, setValue] = useState(null)
-      const [workspace, setWorkspace] = useState('D:/WorkSpace/magpie插件/IR')
       const [infoFile, setInfoFile] = useState('')
       const [error, setError] = useState('')
       const [note, setNote] = useState(null)
@@ -73,7 +72,7 @@ window.__ModuleLoader__.load({
             const v = await request('/status', null, abort.signal)
             if (seq !== generation.current || abort.signal.aborted) return
             setValue(v); setError(reasonOf(v))
-            if (!dirty.current) { setWorkspace(v.irWorkspace); setInfoFile(v.infoFile ?? '') }
+            if (!dirty.current) { setInfoFile(v.infoFile ?? '') }
           } catch (e) { if (seq === generation.current && !abort.signal.aborted) setError(e.message) }
         }
         load(); const timer = setInterval(load, 5000)
@@ -91,7 +90,7 @@ window.__ModuleLoader__.load({
           const v = await request('/action', body, life.current?.signal)
           if (seq !== generation.current) return
           setValue(v)
-          if (body.action === 'settings' || !dirty.current) { dirty.current = false; setWorkspace(v.irWorkspace); setInfoFile(v.infoFile ?? '') }
+          if (body.action === 'settings' || !dirty.current) { dirty.current = false; setInfoFile(v.infoFile ?? '') }
           const why = reasonOf(v); setError(why)
           setNote(body.action === 'test' ? { text:testNote(v), testAt:v.lastTestAt } : { text:why ? '已保存；请检查桥接状态。' : '已保存' })
         } catch (e) { if (seq === generation.current) setError(e.message) }
@@ -122,11 +121,11 @@ window.__ModuleLoader__.load({
           h('p', { role:'status',style:{ marginBottom:0 } }, sharedResult(value)),
           h('p', { style:{ opacity:.75,marginBottom:0 } }, '本插件 ' + (value?.version || '未知') + ' · IR 桥 ' + (value?.irVersion || '未知') + ' · 本机按钮上次测试 ' + timeText(value?.lastTestAt) + (value?.lastTest && value.lastTest.ok === false ? '（失败）' : ''))),
         h('section', { style:sectionStyle },
-          h('label', null, h('input', { type:'checkbox',checked:value?.enabled === true,disabled:busy || !value,onChange:e=>act({action:'settings',enabled:e.target.checked,irWorkspace:workspace,infoFile}) }), ' 启用上游异常自动继续（会转发本机 Magpie）'),
+          h('label', null, h('input', { type:'checkbox',checked:value?.enabled === true,disabled:busy || !value,onChange:e=>act({action:'settings',enabled:e.target.checked,infoFile}) }), ' 启用上游异常自动继续（会转发本机 Magpie）'),
           h('p', {style:{opacity:.75}}, '默认关闭；不会安装其他插件，也不会自动改动 DSH 模型配置。'),
-          h('label', null, 'IR 工作区', h('input', { value:workspace,disabled:busy || !value,onChange:edit(setWorkspace),style:inputStyle })),
-          h('label', null, '手动指定 bridge info 文件（可选，优先于工作区与 home）', h('input', { value:infoFile,disabled:busy || !value,onChange:edit(setInfoFile),placeholder:'.ir-bridge-info.json 或 ir-bridge.json 的绝对路径',style:inputStyle })),
-          h('button', {style:buttonStyle,disabled:busy || !value,onClick:()=>act({action:'settings',enabled:value?.enabled === true,irWorkspace:workspace,infoFile})},'保存发现配置'),
+          h('p', {style:{opacity:.75}}, '自动读取本机 Magpie 发布的 IR 桥接信息，无需配置开发工作区或安装目录。'),
+          h('label', null, '手动指定桥接信息文件（可选，留空自动发现）', h('input', { value:infoFile,disabled:busy || !value,onChange:edit(setInfoFile),placeholder:'.ir-bridge-info.json 或 ir-bridge.json 的绝对路径',style:inputStyle })),
+          h('button', {style:buttonStyle,disabled:busy || !value,onClick:()=>act({action:'settings',enabled:value?.enabled === true,infoFile})},'保存发现配置'),
           h('p', null, '在 DSH 模型配置中手动把本机 Magpie 的 baseURL 改为：'),
           h('code', {style:codeStyle}, value?.proxyURL || 'http://127.0.0.1:34679/v1'),
           h('button', {style:{...buttonStyle,marginLeft:12},onClick:()=>{try{const copy=navigator.clipboard.writeText(value?.proxyURL || 'http://127.0.0.1:34679/v1');if(copy&&copy.catch)copy.catch(()=>setError('请手动复制地址'))}catch{setError('请手动复制地址')}}},'复制地址'),

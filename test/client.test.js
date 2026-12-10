@@ -156,10 +156,11 @@ test('real settings module can save and test using the Desktop carrier; late pol
   const Panel = slot.get('settings.section')({}).type
   const view = () => b.render(Panel)
   const click = async label => { const x = find(view(),n=>n.type==='button' && texts(n).join('').includes(label)); assert.ok(x); await x.props.onClick() }
-  const workspace = () => find(view(),n=>n.type==='input' && n.props.value !== undefined && !n.props.placeholder)
+  const infoFile = () => find(view(),n=>n.type==='input' && n.props.placeholder)
   view(); const cleanups = b.run(); t.after(()=>cleanups.forEach(f=>f())); await settle()
-  workspace().props.onChange({target:{value:'new fixture'}}); await poll(); assert.equal(workspace().props.value,'new fixture')
-  await click('保存发现配置'); assert.equal(engine.settings.irWorkspace,'new fixture'); assert.equal(engine.settings.enabled,false)
+  assert.doesNotMatch(texts(view()).join('|'), /IR 工作区|D:\/WorkSpace/); assert.match(texts(view()).join('|'), /自动读取本机 Magpie/);
+  infoFile().props.onChange({target:{value:'new fixture'}}); await poll(); assert.equal(infoFile().props.value,'new fixture')
+  await click('保存发现配置'); assert.equal(engine.settings.infoFile,'new fixture'); assert.equal('irWorkspace' in engine.settings,false); assert.equal(engine.settings.enabled,false)
   const captured = new Promise(r=>{pending=r}); hold=true; const slow=poll(); await captured
   await click('测试双向连通'); release(); await slow
   let page=texts(view()).join('|'); assert.match(page,/本次 DSH 双向连通测试通过/); assert.match(page,/最近双向测试 · DSH 发起 · .* · 通过/)

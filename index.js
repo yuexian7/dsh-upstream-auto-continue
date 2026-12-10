@@ -8,7 +8,8 @@ export const name = 'upstream-auto-continue'
 export const inject = ['agents', 'llm', 'webServer', 'connection']
 const API = '/_dsh/upstream-auto-continue'
 const stateDir = () => join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'upstream-auto-continue')
-const defaults = () => ({ enabled: false, irWorkspace: 'D:/WorkSpace/magpie插件/IR', infoFile: '' })
+// IR publishes discovery beside Magpie configuration; no source workspace is needed.
+const defaults = () => ({ enabled: false, infoFile: '' })
 
 /** Dependency can be injected by offline tests; real mounts use the actual SDK. */
 export async function apply(ctx, config = {}) {
@@ -16,7 +17,7 @@ export async function apply(ctx, config = {}) {
   if (typeof sdk.isAgentLoopRequest !== 'function' || typeof sdk.createUserMessage !== 'function') throw new Error('DSH 0.2.2-rc.5 SDK required')
   let settings = defaults()
   if (!config.ephemeral) {
-    try { const stored = JSON.parse(await readFile(join(stateDir(), 'settings.json'), 'utf8')); settings = { ...settings, enabled: stored.enabled === true, ...(typeof stored.irWorkspace === 'string' ? { irWorkspace: stored.irWorkspace } : {}), ...(typeof stored.infoFile === 'string' ? { infoFile: stored.infoFile } : {}) } } catch {}
+    try { const stored = JSON.parse(await readFile(join(stateDir(), 'settings.json'), 'utf8')); settings = { ...settings, enabled: stored.enabled === true, ...(typeof stored.infoFile === 'string' ? { infoFile: stored.infoFile } : {}) } } catch {}
   }
   const engine = new ContinueEngine(ctx, { ...config, sdk, settings: { ...settings, ...config.settings } })
   const owned = []
@@ -68,17 +69,17 @@ export async function apply(ctx, config = {}) {
         if (engine.closed || engine.settings !== settings || status.lastTest?.ok !== verified) return send(res, 409, { ok:false, error:'test-interrupted' })
         return send(res, 200, { ok:true, ...status })
       }
-      if (body.action !== 'settings' || typeof body.enabled !== 'boolean' || typeof body.irWorkspace !== 'string' || !body.irWorkspace.trim() || body.irWorkspace.length > 1500) throw new Error('invalid-settings')
+      if (body.action !== 'settings' || typeof body.enabled !== 'boolean') throw new Error('invalid-settings')
       if (body.infoFile !== undefined && (typeof body.infoFile !== 'string' || body.infoFile.length > 1500)) throw new Error('invalid-settings')
       // Changes invalidate every pending handshake before persistence is attempted.
       for (const slot of engine.sessions.values()) { slot.state.revision++; slot.resume = null }
-      const next = { enabled: body.enabled, irWorkspace: body.irWorkspace.trim(), infoFile: (body.infoFile ?? engine.settings.infoFile ?? '').trim() }
+      const next = { enabled: body.enabled, infoFile: (body.infoFile ?? engine.settings.infoFile ?? '').trim() }
       if (!config.ephemeral) {
         await mkdir(stateDir(), { recursive: true })
         const path = join(stateDir(), 'settings.json'); const temp = path + '.' + process.pid + '.tmp'
         await writeFile(temp, JSON.stringify(next), { mode: 0o600 }); await rename(temp, path)
       }
-      if (engine.settings.irWorkspace !== next.irWorkspace || engine.settings.infoFile !== next.infoFile) engine.resetLink()
+      if (engine.settings.infoFile !== next.infoFile) engine.resetLink()
       engine.settings = next
       await engine.connect()
       return send(res, 200, { ok: true, ...engine.status() })

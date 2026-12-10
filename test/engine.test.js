@@ -18,6 +18,16 @@ async function failedWithRequest(h, options = {}) {
   return { a, requestId }
 }
 
+test('legacy workspace settings cannot override automatic installed-IR discovery', async t => {
+  const h = harness({ settings: { irWorkspace: 'D:/obsolete-development-checkout' } }); t.after(() => h.engine.dispose())
+  let selection
+  h.engine.discover = async (workspace, options) => { selection = { workspace, options }; throw new Error('offline') }
+  await h.engine.connect()
+  assert.deepEqual(selection, { workspace: undefined, options: { infoFile: '' } })
+  assert.equal('irWorkspace' in h.engine.settings, false)
+  assert.equal('irWorkspace' in h.engine.status(), false)
+})
+
 test('nothing is sent when IR has no receipt for the request', async () => {
   const h = harness()
   await h.engine.connect()

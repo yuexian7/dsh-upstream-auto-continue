@@ -14,7 +14,7 @@
 
 ## 2. 发现与鉴权
 
-- 发现顺序：手动 `infoFile`（绝对文件路径，指定后失败不回退）→ IR 工作区 `.ir-bridge-info.json` → 工作区文件不存在时回退 `~/.config/magpie/ir-bridge.json`。工作区文件无效/权限错误不回退。默认工作区为 `D:/WorkSpace/magpie插件/IR`。
+- 0.2.2 发现顺序：手动 `infoFile`（绝对文件路径，指定后失败不回退）→ 未指定时直接读取当前用户 `~/.config/magpie/ir-bridge.json`。已安装 IR 将地址与令牌发布到此文件，不需要配置开发工作区或安装目录；旧 irWorkspace 不再参与发现。底层 discoverBridge(workspace) 导出仅为兼容离线集成保留，宿主不传工作区。
 - 信息文件：`{ v: 1, url: "http://127.0.0.1:34679", token: "<64 位小写 hex>", pid, version }`
 - 只接受 `http://127.0.0.1:<port>`（无路径、无查询、非 https）。
 - 所有桥接请求（包括 `GET /v1/health`）携带 `Authorization: Bearer <token>`。
