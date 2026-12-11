@@ -22,9 +22,17 @@
 
 需要 DSH **0.2.2-rc.5** 与 Node **24.9.0 或以上**，以及支持本协议的本机 Magpie IR 对端。更高 DSH 版本尚未实机验收。
 
-> **不要填仓库地址。** 形如 `https://github.com/yuexian7/dsh-upstream-auto-continue` 或 `github:yuexian7/dsh-upstream-auto-continue` 的输入会被 DSH 当作 Git 源，安装前先执行 `git ls-remote`；`github.com` 不可达时会直接超时。这是传输路径问题，不是安装包的问题。安装入口必须填以 `.tgz` 结尾的资产 URL，或本地文件的绝对路径。
+DSH 支持两种安装地址：
 
-1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.2.2.tgz`，不是自动生成的 Source code 压缩包。若 DSH Host 无法直连 `github.com`，直接用下方镜像 URL 代替下载和本地路径。
+- **GitHub 仓库地址**（DSH 会先执行 `git ls-remote` 检查连接）：
+  `github:yuexian7/dsh-upstream-auto-continue`
+  或 `https://github.com/yuexian7/dsh-upstream-auto-continue`
+- **Release 资产 URL**（不执行 Git 检查，直接由 pnpm 下载）：
+  `https://github.com/yuexian7/dsh-upstream-auto-continue/releases/download/v0.2.2/dsh-upstream-auto-continue-0.2.2.tgz`
+
+> 如果安装日志出现 `git -c credential.helper= ls-remote -- https://github.com/... HEAD` 超时，说明当前网络无法通过 Git 访问 GitHub。请确保 Git 能访问 `github.com`（必要时为 Git 配置代理），或改用下方的资产 URL / Pages 镜像；这不是安装包本身的问题。
+
+1. 也可以从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.2.2.tgz`，不是自动生成的 Source code 压缩包。
 2. 可下载同名 `.tgz.sha256` 核对 SHA-256。Windows PowerShell 示例：
 
    ```powershell
