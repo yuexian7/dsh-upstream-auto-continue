@@ -1,6 +1,0 @@
-node_modules/
-dist/
-*.tgz
-*.tmp
-.ir-bridge*.json
-.ir-bridge-token

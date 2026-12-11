@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Upstream Error Auto Continue",
-    "description": "Continues the same idle session only after local IR confirms exact-request model deferral."
-  }
-}
