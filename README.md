@@ -22,7 +22,9 @@
 
 需要 DSH **0.2.2-rc.5** 与 Node **24.9.0 或以上**，以及支持本协议的本机 Magpie IR 对端。更高 DSH 版本尚未实机验收。
 
-1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.2.2.tgz`，不是自动生成的 Source code 压缩包。
+> **不要填仓库地址。** 形如 `https://github.com/yuexian7/dsh-upstream-auto-continue` 或 `github:yuexian7/dsh-upstream-auto-continue` 的输入会被 DSH 当作 Git 源，安装前先执行 `git ls-remote`；`github.com` 不可达时会直接超时。这是传输路径问题，不是安装包的问题。安装入口必须填以 `.tgz` 结尾的资产 URL，或本地文件的绝对路径。
+
+1. 从发布方 GitHub Release 的 **Assets** 下载 `dsh-upstream-auto-continue-0.2.2.tgz`，不是自动生成的 Source code 压缩包。若 DSH Host 无法直连 `github.com`，直接用下方镜像 URL 代替下载和本地路径。
 2. 可下载同名 `.tgz.sha256` 核对 SHA-256。Windows PowerShell 示例：
 
    ```powershell
@@ -31,6 +33,22 @@
 
 3. 在 DSH「插件」安装入口填入下载文件的**绝对路径**；也可填发布资产的完整 HTTPS 下载 URL（以 `.tgz` 结尾）。该安装是用户手动操作，插件不会自行安装。
 4. bundle 加载后，打开 DSH「设置 → 上游异常自动继续」（也可从「插件」详情页配置区进入）；确认发现配置，先测试双向连通，再明确勾选启用。更新后刷新现有页面；若 Host 仍报告旧版本，重载插件或重启 DSH 后再确认状态版本为 0.2.2。
+
+### github.com 无法直连时
+
+GitHub Release 仍在原仓库；但 DSH Host 的 Git/HTTPS 可能连不上 `github.com`，此时安装日志会出现：
+
+```text
+git -c credential.helper= ls-remote -- https://github.com/yuexian7/dsh-upstream-auto-continue HEAD
+```
+
+这是 DSH 对 **仓库地址** 的 Git 探测。改用同一 Release 资产的 GitHub Pages 镜像，不经过 Git 检查：
+
+```text
+https://yuexian7.github.io/dsh-upstream-auto-continue/dsh-upstream-auto-continue-0.2.2.tgz
+```
+
+该文件与 Release 资产逐字节一致，SHA-256 为 `d640543e14a9241847bc020ba4b31d061a9ef931da300b98a7dcfe43542643f2`。镜像页：<https://yuexian7.github.io/dsh-upstream-auto-continue/>。
 
 本地/HTTPS tarball 的安装规格已对照 DSH 官方发现与安装规范核实；本次授权后的官方 CLI 升级尝试因离线供应链元数据缺失失败，正在运行的 DSH 仍为 0.2.1，没有绕过政策或手工覆盖。
 
